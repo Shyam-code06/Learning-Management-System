@@ -84,11 +84,11 @@ async function askWithRag({ question, extraContext = '', persona = 'student' }) 
 
   const rulesContext = retrievedDocs.length
     ? retrievedDocs
-        .map(
-          (doc, i) =>
-            `[Rule Chunk ${i + 1} | ${doc.metadata?.ruleType || 'rule'} | ${doc.metadata?.fileName || 'unknown'}]\n${doc.pageContent}`
-        )
-        .join('\n\n')
+      .map(
+        (doc, i) =>
+          `[Rule Chunk ${i + 1} | ${doc.metadata?.ruleType || 'rule'} | ${doc.metadata?.fileName || 'unknown'}]\n${doc.pageContent}`
+      )
+      .join('\n\n')
     : 'No rule PDFs have been uploaded yet.';
 
   const systemInstruction =
@@ -117,7 +117,7 @@ Question:
 
   const llm = new ChatGoogleGenerativeAI({
     apiKey: process.env.GEMINI_API_KEY,
-    model: 'gemini-2.0-flash',
+    model: 'gemini-3.8-flash',
     temperature: 0.2,
   });
 
