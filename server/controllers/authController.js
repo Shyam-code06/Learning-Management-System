@@ -9,14 +9,14 @@ const generateToken = (id) => {
 };
 
 exports.registerUser = asyncHandler(async (req, res) => {
-  const { name, email, password, role } = req.body;
+  const { name, email, password } = req.body;
 
   const userExists = await User.findOne({ email });
   if (userExists) {
     throw new ApiError(400, 'User already exists');
   }
 
-  const user = await User.create({ name, email, password, role });
+  const user = await User.create({ name, email, password, role: 'student' });
   
   const userData = {
     _id: user._id,
