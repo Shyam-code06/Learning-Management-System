@@ -30,6 +30,10 @@ app.use('/api/refunds', refundRouter);
 app.use('/api/announcements', require('./routes/announcementRoutes'));
 app.use('/api/chat', require('./routes/chatRoutes'));
 
+app.get('/api/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
+
 // Error Handling Middleware
 const { errorHandler } = require('./middleware/errorMiddleware');
 app.use(errorHandler);
