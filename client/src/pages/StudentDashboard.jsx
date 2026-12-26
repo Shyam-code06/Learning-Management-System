@@ -87,8 +87,9 @@ const StudentDashboard = () => {
 
       // Robust extraction: Handle all response formats
       const aiText = res.data?.text || res.data?.data?.text || res.text || (typeof res.data === 'string' ? res.data : "I received a response but couldn't format it.");
+      const sources = res.data?.sources || res.data?.data?.sources || [];
 
-      const aiMsg = { role: 'assistant', content: aiText };
+      const aiMsg = { role: 'assistant', content: aiText, sources };
       setAiMessages(prev => [...prev, aiMsg]);
     } catch (error) {
       console.error("AI Fetch Error:", error);
@@ -727,7 +728,16 @@ const StudentDashboard = () => {
                         ? 'bg-primary text-white rounded-tr-none'
                         : 'bg-white text-text border border-border rounded-tl-none'
                         }`}>
-                        {msg.content}
+                        <div>{msg.content}</div>
+                        {msg.role === 'assistant' && msg.sources?.length > 0 && (
+                          <div className="mt-2 pt-2 border-t border-border/60 flex flex-wrap gap-1">
+                            {msg.sources.map((src, idx) => (
+                              <span key={idx} className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary font-semibold">
+                                {src}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}

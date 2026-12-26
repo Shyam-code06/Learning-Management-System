@@ -4,7 +4,6 @@ const dotenv = require('dotenv');
 const connectDB = require('./config/db');
 
 dotenv.config();
-console.log("GEMINI_API_KEY =", process.env.GEMINI_API_KEY);
 connectDB();
 
 const app = express();

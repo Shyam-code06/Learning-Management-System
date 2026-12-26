@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import axios from 'axios';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
-import { Plus, Edit, Trash2, Users, BookOpen, DollarSign, TrendingUp, Search, Power, Tag, Home, MessageSquare, X, Activity, TrendingDown, ChevronRight, ChevronDown, Send } from 'lucide-react';
+import { Plus, Edit, Trash2, Users, BookOpen, DollarSign, TrendingUp, Search, Power, Tag, Home, MessageSquare, X, Activity, TrendingDown, ChevronRight, ChevronDown, Send, FileText, Upload } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { motion } from 'framer-motion';
 
@@ -49,6 +49,13 @@ const AdminDashboard = () => {
   // New Coupon Form State
   const [newCoupon, setNewCoupon] = useState({ code: '', discountPercent: '', expiryDate: '' });
 
+  // Rule PDFs (Chroma RAG) State
+  const [ruleDocs, setRuleDocs] = useState([]);
+  const [ruleType, setRuleType] = useState('payment_rules');
+  const [ruleFile, setRuleFile] = useState(null);
+  const [isUploadingRule, setIsUploadingRule] = useState(false);
+  const ruleFileInputRef = useRef(null);
+
   const [stats, setStats] = useState({
     totalCourses: 0,
     totalStudents: 0, 
@@ -89,6 +96,7 @@ const AdminDashboard = () => {
     fetchRefunds();
     fetchConversations();
     fetchPosts();
+    fetchRuleDocs();
     
     // Interval to check for new messages
     const chatPoll = setInterval(fetchConversations, 10000);
@@ -190,8 +198,9 @@ const AdminDashboard = () => {
       
       // Robust extraction: Handle all response formats
       const aiText = res.data?.text || res.data?.data?.text || res.text || (typeof res.data === 'string' ? res.data : "I'm having trouble analyzing the platform data right now.");
-      
-      setBotMessages(prev => [...prev, { text: aiText, type: 'bot' }]);
+      const sources = res.data?.sources || res.data?.data?.sources || [];
+
+      setBotMessages(prev => [...prev, { text: aiText, type: 'bot', sources }]);
     } catch (error) {
       console.error("Admin AI Error:", error);
       setBotMessages(prev => [...prev, { text: "Sorry, I'm having trouble connecting to the intelligence server. Please try again later.", type: 'bot' }]);
@@ -354,6 +363,53 @@ const AdminDashboard = () => {
     }
   };
 
+  const fetchRuleDocs = async () => {
+    try {
+      const res = await api.get('/chat/rules');
+      setRuleDocs(res.data || []);
+    } catch (error) {
+      console.error('Error fetching rule documents', error);
+    }
+  };
+
+  const handleUploadRulePdf = async (e) => {
+    e.preventDefault();
+    if (!ruleFile) {
+      toast.error('Please select a PDF file');
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', ruleFile);
+    formData.append('ruleType', ruleType);
+
+    setIsUploadingRule(true);
+    try {
+      await api.post('/chat/rules/upload', formData);
+      toast.success('Rule PDF indexed into Chroma!');
+      setRuleFile(null);
+      if (ruleFileInputRef.current) {
+        ruleFileInputRef.current.value = '';
+      }
+      fetchRuleDocs();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to upload rule PDF');
+    } finally {
+      setIsUploadingRule(false);
+    }
+  };
+
+  const handleDeleteRuleDoc = async (id) => {
+    if (!window.confirm('Remove this rule PDF from Chroma and database?')) return;
+    try {
+      await api.delete(`/chat/rules/${id}`);
+      toast.success('Rule PDF removed');
+      fetchRuleDocs();
+    } catch (error) {
+      toast.error('Failed to delete rule PDF');
+    }
+  };
+
   const NavButton = ({ id, icon: Icon, label, badge }) => (
     <button 
       onClick={() => setActiveTab(id)}
@@ -397,6 +453,7 @@ const AdminDashboard = () => {
                 <NavButton id="users" icon={Users} label="Users" />
                 <NavButton id="coupons" icon={Tag} label="Coupons" />
                 <NavButton id="refunds" icon={DollarSign} label="Refunds" />
+                <NavButton id="rules" icon={FileText} label="Rules & AI Docs" />
                 <NavButton id="announcements" icon={MessageSquare} label="Announcements" />
                 <NavButton id="chat" icon={Activity} label="Support Chat" badge={conversations.length > 0} />
               </div>
@@ -967,6 +1024,99 @@ const AdminDashboard = () => {
               </motion.div>
             )}
 
+            {activeTab === 'rules' && (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+                <div className="card p-6 border-border">
+                  <h3 className="text-lg font-bold mb-2 flex items-center gap-2">
+                    <FileText size={20} className="text-primary" /> Upload Policy PDFs (Chroma RAG)
+                  </h3>
+                  <p className="text-sm text-text-muted mb-6">
+                    Upload Payment Rules or Call Rules PDFs to index them in Chroma for the Student & Admin AI assistants.
+                  </p>
+                  <form onSubmit={handleUploadRulePdf} className="grid md:grid-cols-4 gap-4 items-end">
+                    <div>
+                      <label className="block text-xs font-bold mb-1 text-text-muted uppercase tracking-wider">Rule Type</label>
+                      <select
+                        value={ruleType}
+                        onChange={(e) => setRuleType(e.target.value)}
+                        className="w-full px-3 py-2 border border-secondary rounded-lg focus:border-primary focus:outline-none bg-white"
+                      >
+                        <option value="payment_rules">Payment Rules</option>
+                        <option value="call_rules">Call Rules</option>
+                      </select>
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-bold mb-1 text-text-muted uppercase tracking-wider">PDF File (max 10 MB)</label>
+                      <input
+                        ref={ruleFileInputRef}
+                        type="file"
+                        accept="application/pdf"
+                        onChange={(e) => setRuleFile(e.target.files?.[0] || null)}
+                        className="w-full px-3 py-1.5 border border-secondary rounded-lg focus:border-primary focus:outline-none text-sm bg-white"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={isUploadingRule}
+                      className="btn btn-primary w-full py-2 flex items-center justify-center gap-2 disabled:opacity-60"
+                    >
+                      <Upload size={16} />
+                      {isUploadingRule ? 'Indexing...' : 'Upload & Index'}
+                    </button>
+                  </form>
+                </div>
+
+                <div className="card overflow-hidden p-0 border-border">
+                  <div className="p-6 border-b border-border flex items-center justify-between">
+                    <h3 className="text-lg font-bold text-text">Indexed Rule Documents</h3>
+                    <span className="text-xs font-semibold text-text-muted">{ruleDocs.length} document(s)</span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left">
+                      <thead className="bg-background text-text-muted text-xs font-bold uppercase tracking-wider">
+                        <tr>
+                          <th className="px-6 py-4">File Name</th>
+                          <th className="px-6 py-4">Rule Type</th>
+                          <th className="px-6 py-4">Chunks</th>
+                          <th className="px-6 py-4">Uploaded</th>
+                          <th className="px-6 py-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-secondary">
+                        {ruleDocs.length > 0 ? ruleDocs.map(doc => (
+                          <tr key={doc._id} className="hover:bg-background transition-colors">
+                            <td className="px-6 py-4 font-bold text-sm">{doc.fileName}</td>
+                            <td className="px-6 py-4">
+                              <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase ${
+                                doc.ruleType === 'payment_rules'
+                                  ? 'bg-blue-100 text-blue-700'
+                                  : 'bg-purple-100 text-purple-700'
+                              }`}>
+                                {doc.ruleType === 'payment_rules' ? 'Payment Rules' : 'Call Rules'}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-sm font-medium">{doc.chunkCount} chunks</td>
+                            <td className="px-6 py-4 text-sm text-text-muted">{new Date(doc.createdAt).toLocaleDateString()}</td>
+                            <td className="px-6 py-4 text-right">
+                              <button
+                                onClick={() => handleDeleteRuleDoc(doc._id)}
+                                className="p-2 rounded-lg border border-secondary text-red-500 hover:shadow-sm transition-all"
+                                title="Delete Rule PDF"
+                              >
+                                <Trash2 size={18} />
+                              </button>
+                            </td>
+                          </tr>
+                        )) : (
+                          <tr><td colSpan="5" className="px-6 py-12 text-center text-text-muted">No rule PDFs uploaded yet. Upload Payment Rules or Call Rules above.</td></tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
           </div> {/* flex-grow */}
         </div> {/* flex */}
       </div> {/* container */}
@@ -1096,7 +1246,16 @@ const AdminDashboard = () => {
                       ? 'bg-primary text-white rounded-tr-none' 
                       : 'bg-white text-text border border-border rounded-tl-none'
                     }`}>
-                      {msg.text}
+                      <div>{msg.text}</div>
+                      {msg.type === 'bot' && msg.sources?.length > 0 && (
+                        <div className="mt-2 pt-2 border-t border-border/60 flex flex-wrap gap-1">
+                          {msg.sources.map((src, idx) => (
+                            <span key={idx} className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary font-semibold">
+                              {src}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}

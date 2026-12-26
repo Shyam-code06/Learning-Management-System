@@ -11,6 +11,18 @@ services:
     networks:
       - lms-network
 
+# Chroma Vector Database
+  chroma:
+    image: chromadb/chroma:latest
+    container_name: lms-chroma
+    restart: always
+    ports:
+      - "8000:8000"
+    volumes:
+      - chroma-data:/data
+    networks:
+      - lms-network
+
   # Express Backend API
   server:
     build:
@@ -26,8 +38,10 @@ services:
       - JWT_SECRET=supersecretkey123
       - NODE_ENV=production
       - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - CHROMA_URL=http://chroma:8000
     depends_on:
       - mongo
+      - chroma
     networks:
       - lms-network
 
@@ -49,6 +63,7 @@ services:
 
 volumes:
   mongo-data:
+  chroma-data:
 
 networks:
   lms-network:
