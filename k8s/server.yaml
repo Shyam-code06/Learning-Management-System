@@ -42,11 +42,11 @@ spec:
               value: "mongodb://mongo:27017/lms_db"
             - name: CHROMA_URL
               value: "http://chroma:8000"
-            - name: GEMINI_API_KEY
+            - name: GROQ_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: lms-secrets
-                  key: GEMINI_API_KEY
+                  key: GROQ_API_KEY
             - name: JWT_SECRET
               valueFrom:
                 secretKeyRef:
@@ -55,10 +55,10 @@ spec:
           resources:
             requests:
               cpu: "100m"
-              memory: "256Mi"
+              memory: "384Mi"
             limits:
               cpu: "500m"
-              memory: "512Mi"
+              memory: "1Gi"
           readinessProbe:
             httpGet:
               path: /api/health

@@ -7,17 +7,20 @@ const ApiError = require('../utils/ApiError');
 const ApiResponse = require('../utils/ApiResponse');
 
 const COLLECTION_NAME = 'lms_rules';
+let cachedEmbeddings = null;
 
 async function getLangChainModules() {
   const [
-    { GoogleGenerativeAIEmbeddings, ChatGoogleGenerativeAI },
+    { ChatGroq },
+    { HuggingFaceTransformersEmbeddings },
     { Chroma },
     { RecursiveCharacterTextSplitter },
     { ChatPromptTemplate },
     { StringOutputParser },
     { ChromaClient },
   ] = await Promise.all([
-    import('@langchain/google-genai'),
+    import('@langchain/groq'),
+    import('@langchain/community/embeddings/huggingface_transformers'),
     import('@langchain/community/vectorstores/chroma'),
     import('@langchain/textsplitters'),
     import('@langchain/core/prompts'),
@@ -26,8 +29,8 @@ async function getLangChainModules() {
   ]);
 
   return {
-    GoogleGenerativeAIEmbeddings,
-    ChatGoogleGenerativeAI,
+    ChatGroq,
+    HuggingFaceTransformersEmbeddings,
     Chroma,
     RecursiveCharacterTextSplitter,
     ChatPromptTemplate,
@@ -36,11 +39,13 @@ async function getLangChainModules() {
   };
 }
 
-function createEmbeddings(GoogleGenerativeAIEmbeddings) {
-  return new GoogleGenerativeAIEmbeddings({
-    apiKey: process.env.GEMINI_API_KEY,
-    model: 'text-embedding-004',
-  });
+function getEmbeddings(HuggingFaceTransformersEmbeddings) {
+  if (!cachedEmbeddings) {
+    cachedEmbeddings = new HuggingFaceTransformersEmbeddings({
+      model: process.env.EMBEDDING_MODEL || 'Xenova/all-MiniLM-L6-v2',
+    });
+  }
+  return cachedEmbeddings;
 }
 
 async function deleteRuleVectors(whereFilter) {
@@ -61,21 +66,20 @@ async function deleteRuleVectors(whereFilter) {
 
 async function askWithRag({ question, extraContext = '', persona = 'student' }) {
   const {
-    GoogleGenerativeAIEmbeddings,
-    ChatGoogleGenerativeAI,
+    ChatGroq,
+    HuggingFaceTransformersEmbeddings,
     Chroma,
     ChatPromptTemplate,
     StringOutputParser,
   } = await getLangChainModules();
 
-  const embeddings = createEmbeddings(GoogleGenerativeAIEmbeddings);
-  const vectorStore = new Chroma(embeddings, {
-    collectionName: COLLECTION_NAME,
-    url: process.env.CHROMA_URL || 'http://localhost:8000',
-  });
-
   let retrievedDocs = [];
   try {
+    const embeddings = getEmbeddings(HuggingFaceTransformersEmbeddings);
+    const vectorStore = new Chroma(embeddings, {
+      collectionName: COLLECTION_NAME,
+      url: process.env.CHROMA_URL || 'http://localhost:8000',
+    });
     const retriever = vectorStore.asRetriever({ k: 4 });
     retrievedDocs = await retriever.invoke(question);
   } catch (err) {
@@ -115,9 +119,9 @@ Question:
     ],
   ]);
 
-  const llm = new ChatGoogleGenerativeAI({
-    apiKey: process.env.GEMINI_API_KEY,
-    model: 'gemini-3.8-flash',
+  const llm = new ChatGroq({
+    apiKey: process.env.GROQ_API_KEY,
+    model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
     temperature: 0.2,
   });
 
@@ -144,9 +148,6 @@ exports.uploadRulePdf = asyncHandler(async (req, res) => {
   if (!['payment_rules', 'call_rules'].includes(ruleType)) {
     throw new ApiError(400, 'ruleType must be payment_rules or call_rules');
   }
-  if (!process.env.GEMINI_API_KEY) {
-    throw new ApiError(500, 'GEMINI_API_KEY is missing in environment');
-  }
 
   const parsed = await pdfParse(req.file.buffer);
   const rawText = (parsed.text || '').trim();
@@ -155,7 +156,7 @@ exports.uploadRulePdf = asyncHandler(async (req, res) => {
   }
 
   const {
-    GoogleGenerativeAIEmbeddings,
+    HuggingFaceTransformersEmbeddings,
     Chroma,
     RecursiveCharacterTextSplitter,
   } = await getLangChainModules();
@@ -174,7 +175,7 @@ exports.uploadRulePdf = asyncHandler(async (req, res) => {
   // Replace previous vectors for this ruleType
   await deleteRuleVectors({ ruleType });
 
-  const embeddings = createEmbeddings(GoogleGenerativeAIEmbeddings);
+  const embeddings = getEmbeddings(HuggingFaceTransformersEmbeddings);
   const vectorStore = new Chroma(embeddings, {
     collectionName: COLLECTION_NAME,
     url: process.env.CHROMA_URL || 'http://localhost:8000',
@@ -219,11 +220,11 @@ exports.askAI = asyncHandler(async (req, res) => {
   if (!message) {
     throw new ApiError(400, 'Message is required');
   }
-  if (!process.env.GEMINI_API_KEY) {
+  if (!process.env.GROQ_API_KEY) {
     return res.status(200).json(
       new ApiResponse(
         200,
-        { text: 'GEMINI_API_KEY is missing on the server.' },
+        { text: 'GROQ_API_KEY is missing on the server.' },
         'API Key missing'
       )
     );
@@ -272,11 +273,11 @@ exports.askAdminAI = asyncHandler(async (req, res) => {
   if (!message) {
     throw new ApiError(400, 'Message is required');
   }
-  if (!process.env.GEMINI_API_KEY) {
+  if (!process.env.GROQ_API_KEY) {
     return res.status(200).json(
       new ApiResponse(
         200,
-        { text: 'GEMINI_API_KEY is missing on the server.' },
+        { text: 'GROQ_API_KEY is missing on the server.' },
         'API Key missing'
       )
     );

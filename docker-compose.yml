@@ -37,7 +37,7 @@ services:
       - MONGO_URI=mongodb://mongo:27017/lms_db
       - JWT_SECRET=supersecretkey123
       - NODE_ENV=production
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GROQ_API_KEY=${GROQ_API_KEY}
       - CHROMA_URL=http://chroma:8000
     depends_on:
       - mongo
